@@ -1,0 +1,24 @@
+ID	Corner position	Meaning
+0	URF	Up + Right + Front
+1	UFL	Up + Front + Left
+2	ULB	Up + Left + Back
+3	UBR	Up + Back + Right
+4	DFR	Down + Front + Right
+5	DLF	Down + Left + Front
+6	DBL	Down + Back + Left
+7	DRB	Down + Right + Back
+
+
+ID	Edge position	Meaning
+0	UR	Up + Right
+1	UF	Up + Front
+2	UL	Up + Left
+3	UB	Up + Back
+4	DR	Down + Right
+5	DF 	Down + Front
+6	DL	Down + Left
+7	DB	Down + Back
+8	FR	Front + Right
+9	FL	Front + Left
+10	BL	Back + Left
+11	BR	Back + Right
