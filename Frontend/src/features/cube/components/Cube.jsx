@@ -59,40 +59,6 @@ const Cube = () => {
   const animationRef = useRef(null);
   const moveQueueRef = useRef([]);
 
-  // Keyboard controls
-  useEffect(() => {
-    const moves = {
-      R: { axis: "x", match: 1 },
-      L: { axis: "x", match: -1 },
-
-      U: { axis: "y", match: 1 },
-      D: { axis: "y", match: -1 },
-
-      F: { axis: "z", match: 1 },
-      B: { axis: "z", match: -1 },
-    };
-
-    const handleKeyUp = (e) => {
-      const key = e.key.toUpperCase();
-
-      if (!moves[key]) return;
-
-      e.preventDefault();
-
-      moveQueueRef.current.push({
-        ...moves[key],
-        direction: e.shiftKey ? "anti-clockwise" : "clockwise",
-        turns: 1,
-      });
-    };
-
-    window.addEventListener("keyup", handleKeyUp);
-
-    return () => {
-      window.removeEventListener("keyup", handleKeyUp);
-    };
-  }, []);
-
   // Process move queue and animate the current move
   useFrame((state, delta) => {
     let animation = animationRef.current;

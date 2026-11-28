@@ -1,6 +1,7 @@
 import { createBrowserRouter, Outlet } from "react-router";
 import App from "./App";
 import CubeSolver from "../features/cube/pages/CubeSolver";
+import CubeSolverLayout from "../features/cube/CubeSolverLayout";
 
 const routes = createBrowserRouter([
     {
@@ -9,7 +10,7 @@ const routes = createBrowserRouter([
     },
     {
         path: "cube",
-        element: <
+        element: <CubeSolverLayout />,
         children: [
             {
                 path: "solver",
