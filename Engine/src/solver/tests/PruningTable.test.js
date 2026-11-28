@@ -4,13 +4,13 @@ import { describe, it, expect, beforeAll } from "vitest";
 import {
   generateCoPruningTable,
   generateEoPruningTable,
-} from "../phase1/pruningTables/generatePruningTable";
+} from "../phase1/pruningTables/generatePruningTable.js";
 
 import {
   coMoveTable,
   eoMoveTable,
   udSliceMoveTable,
-} from "../phase1/moveTables/moveTables";
+} from "../phase1/moveTables/moveTables.js";
 
 // Separate pruning tables
 let coPruningTable;

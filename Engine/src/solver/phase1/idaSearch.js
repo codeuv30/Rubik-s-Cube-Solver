@@ -1,11 +1,11 @@
-import { moveOrder } from "../phase1/moveTables/moveOrder";
-import { applyMoves } from "../../cube/moves/applyMove";
-import { getPhase1Heuristic } from "./heuristic";
-import { encodeCornerOrientation } from "./coordinates/cornerOrientation";
-import { encodeEdgeOrientation } from "./coordinates/edgeOrientaition";
-import { encodeEdgePermutation } from "./coordinates/edgePermutation";
-import { dfs } from "./dfs";
-import { encodeUDSlice } from "./coordinates/udSlice";
+import { moveOrder } from "../phase1/moveTables/moveOrder.js";
+import { applyMoves } from "../../cube/moves/applyMove.js";
+import { getPhase1Heuristic } from "./heuristic.js";
+import { encodeCornerOrientation } from "./coordinates/cornerOrientation.js";
+import { encodeEdgeOrientation } from "./coordinates/edgeOrientaition.js";
+import { encodeEdgePermutation } from "./coordinates/edgePermutation.js";
+import { dfs } from "./dfs.js";
+import { encodeUDSlice } from "./coordinates/udSlice.js";
 
 export function idaSearch(cube) {
 

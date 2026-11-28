@@ -1,9 +1,9 @@
 
-import { encodeCornerPermutation } from "../phase1/coordinates/cornerPermutation";
-import { encodeEdgePermutation } from "../phase1/coordinates/edgePermutation";
-import { encodeSlicePermutation } from "../phase1/coordinates/slicePermutation";
-import { dfs } from "./dfs";
-import { heuristic } from "./heuristic";
+import { encodeCornerPermutation } from "../phase1/coordinates/cornerPermutation.js";
+import { encodeEdgePermutation } from "../phase1/coordinates/edgePermutation.js";
+import { encodeSlicePermutation } from "../phase1/coordinates/slicePermutation.js";
+import { dfs } from "./dfs.js";
+import { heuristic } from "./heuristic.js";
 
 export function idaSearch(cube) {
   const cp = encodeCornerPermutation(cube.cp);

@@ -1,4 +1,4 @@
-import { cpSpPruningTable, epSpPruningTable } from "../phase2/pruningTables/generatePruningTables";
+import { cpSpPruningTable, epSpPruningTable } from "../phase2/pruningTables/generatePruningTables.js";
 
 export function heuristic(cp, ep, sp) {
     let cpSp = cp * 24 + sp;

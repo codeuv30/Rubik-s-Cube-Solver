@@ -1,4 +1,4 @@
-import { coPruningTable, eoPruningTable } from "../phase1/pruningTables/generatePruningTable"
+import { coPruningTable, eoPruningTable } from "../phase1/pruningTables/generatePruningTable.js"
 
 export function getPhase1Heuristic(co, eo, udSlice) {
     let coUdCord = co * 495 + udSlice;

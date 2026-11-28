@@ -19,15 +19,16 @@ export function moveL(cube) {
   newCubeState.co[5] = (cube.co[1] + 2) % 3;
 
   // Rotate edges
-  newCubeState.ep[2] = cube.ep[9];
-  newCubeState.ep[9] = cube.ep[6];
-  newCubeState.ep[6] = cube.ep[10];
-  newCubeState.ep[10] = cube.ep[2];
+  // Rotate edges
+  newCubeState.ep[9] = cube.ep[2];
+  newCubeState.ep[6] = cube.ep[9];
+  newCubeState.ep[10] = cube.ep[6];
+  newCubeState.ep[2] = cube.ep[10];
 
-  newCubeState.eo[2] = cube.eo[9];
-  newCubeState.eo[9] = cube.eo[6];
-  newCubeState.eo[6] = cube.eo[10];
-  newCubeState.eo[10] = cube.eo[2];
+  newCubeState.eo[2] = cube.eo[10];
+  newCubeState.eo[9] = cube.eo[2];
+  newCubeState.eo[6] = cube.eo[9];
+  newCubeState.eo[10] = cube.eo[6];
 
   return newCubeState;
 }
@@ -53,15 +54,15 @@ export function moveLReverse(cube) {
   newCubeState.co[1] = (cube.co[5] + 1) % 3;
 
   // Rotate edges
-  newCubeState.ep[9] = cube.ep[2];
-  newCubeState.ep[6] = cube.ep[9];
-  newCubeState.ep[10] = cube.ep[6];
-  newCubeState.ep[2] = cube.ep[10];
+  newCubeState.ep[2] = cube.ep[9];
+  newCubeState.ep[9] = cube.ep[6];
+  newCubeState.ep[6] = cube.ep[10];
+  newCubeState.ep[10] = cube.ep[2];
 
-  newCubeState.eo[9] = cube.eo[2];
-  newCubeState.eo[6] = cube.eo[9];
-  newCubeState.eo[10] = cube.eo[6];
-  newCubeState.eo[2] = cube.eo[10];
+  newCubeState.eo[2] = cube.eo[9];
+  newCubeState.eo[9] = cube.eo[6];
+  newCubeState.eo[6] = cube.eo[10];
+  newCubeState.eo[10] = cube.eo[2];
 
   return newCubeState;
 }

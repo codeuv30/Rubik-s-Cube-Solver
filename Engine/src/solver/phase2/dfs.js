@@ -1,11 +1,11 @@
 
-import { phase2MoveOrder } from "../phase1/moveTables/moveOrder";
+import { phase2MoveOrder } from "../phase1/moveTables/moveOrder.js";
 import {
   cpMoveTable,
   epMoveTable,
   spMoveTable,
-} from "../phase1/moveTables/moveTables";
-import { heuristic } from "./heuristic";
+} from "../phase1/moveTables/moveTables.js";
+import { heuristic } from "./heuristic.js";
 
 export function dfs(cp, ep, sp, g, threshold, newPath) {
   for (let i = 0; i < 10; i++) {

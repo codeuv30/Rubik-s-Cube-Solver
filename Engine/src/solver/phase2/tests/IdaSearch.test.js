@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-import { idaSearch } from "../idaSearch";
-import { dfs } from "../dfs";
+import { idaSearch } from "../idaSearch.js";
+import { dfs } from "../dfs.js";
 
-import { encodeCornerPermutation } from "../../phase1/coordinates/cornerPermutation";
-import { encodeEdgePermutation } from "../../phase1/coordinates/edgePermutation";
-import { encodeSlicePermutation } from "../../phase1/coordinates/slicePermutation";
-import { heuristic } from "../heuristic";
+import { encodeCornerPermutation } from "../../phase1/coordinates/cornerPermutation.js";
+import { encodeEdgePermutation } from "../../phase1/coordinates/edgePermutation.js";
+import { encodeSlicePermutation } from "../../phase1/coordinates/slicePermutation.js";
+import { heuristic } from "../heuristic.js";
 
 vi.mock("../dfs", () => ({
   dfs: vi.fn(),

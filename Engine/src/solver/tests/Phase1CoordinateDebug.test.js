@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 
-import { encodeCornerOrientation } from "../phase1/coordinates/cornerOrientation";
-import { encodeEdgeOrientation } from "../phase1/coordinates/edgeOrientaition";
-import { encodeUDSlice } from "../phase1/coordinates/udSlice";
+import { encodeCornerOrientation } from "../phase1/coordinates/cornerOrientation.js";
+import { encodeEdgeOrientation } from "../phase1/coordinates/edgeOrientaition.js";
+import { encodeUDSlice } from "../phase1/coordinates/udSlice.js";
 
 describe("Phase 1 Coordinate Debug", () => {
     it("should encode solved cube coordinates correctly", () => {

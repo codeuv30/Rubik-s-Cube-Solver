@@ -1,12 +1,12 @@
 
 import { describe, it, expect } from "vitest";
 
-import { moveU, moveUReverse, moveUDouble } from "../../src/cube/moves/UMoves";
-import { moveD, moveDReverse, moveDDouble } from "../../src/cube/moves/DMoves";
-import { moveR, moveRReverse, moveRDouble } from "../../src/cube/moves/RMoves";
-import { moveL, moveLReverse, moveLDouble } from "../../src/cube/moves/LMoves";
-import { moveF, moveFReverse, moveFDouble } from "../../src/cube/moves/FMoves";
-import { moveB, moveBReverse, moveBDouble } from "../../src/cube/moves/BMoves";
+import { moveU, moveUReverse, moveUDouble } from "../../src/cube/moves/UMoves.js";
+import { moveD, moveDReverse, moveDDouble } from "../../src/cube/moves/DMoves.js";
+import { moveR, moveRReverse, moveRDouble } from "../../src/cube/moves/RMoves.js";
+import { moveL, moveLReverse, moveLDouble } from "../../src/cube/moves/LMoves.js";
+import { moveF, moveFReverse, moveFDouble } from "../../src/cube/moves/FMoves.js";
+import { moveB, moveBReverse, moveBDouble } from "../../src/cube/moves/BMoves.js";
 
 const solvedCube = {
   cp: [0, 1, 2, 3, 4, 5, 6, 7],

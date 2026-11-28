@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   encodeEdgeOrientation,
   decodeEdgeOrientation,
-} from "../phase1/coordinates/edgeOrientaition";
+} from "../phase1/coordinates/edgeOrientaition.js";
 
 describe("encodeEdgeOrientation", () => {
   it("should encode solved orientation as 0", () => {

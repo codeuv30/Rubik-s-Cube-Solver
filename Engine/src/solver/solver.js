@@ -1,6 +1,6 @@
-import { applyMoves } from "../cube/moves/applyMove";
-import { idaSearch as phase1IdaSearch } from "../solver/phase1/idaSearch";
-import { idaSearch as phase2IdaSearch } from "../solver/phase2/idaSearch";
+import { applyMoves } from "../cube/moves/applyMove.js";
+import { idaSearch as phase1IdaSearch } from "../solver/phase1/idaSearch.js";
+import { idaSearch as phase2IdaSearch } from "../solver/phase2/idaSearch.js";
 
 const moveValues = {
   "": 1,

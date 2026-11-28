@@ -1,9 +1,9 @@
-import { moveB, moveBDouble, moveBReverse } from "./BMoves";
-import { moveD, moveDDouble, moveDReverse } from "./DMoves";
-import { moveF, moveFDouble, moveFReverse } from "./FMoves";
-import { moveL, moveLDouble, moveLReverse } from "./LMoves";
-import { moveR, moveRDouble, moveRReverse } from "./RMoves";
-import { moveU, moveUDouble, moveUReverse } from "./UMoves";
+import { moveB, moveBDouble, moveBReverse } from "./BMoves.js";
+import { moveD, moveDDouble, moveDReverse } from "./DMoves.js";
+import { moveF, moveFDouble, moveFReverse } from "./FMoves.js";
+import { moveL, moveLDouble, moveLReverse } from "./LMoves.js";
+import { moveR, moveRDouble, moveRReverse } from "./RMoves.js";
+import { moveU, moveUDouble, moveUReverse } from "./UMoves.js";
 
 export function applyMoves(currentCubeState, move) {
   const movesArray = move.trim().split(/\s+/).filter(Boolean);

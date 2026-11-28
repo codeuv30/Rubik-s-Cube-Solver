@@ -1,9 +1,9 @@
-import { applyMoves } from "../../cube/moves/applyMove";
-import { getPhase1Heuristic } from "./heuristic";
-import { moveOrder } from "./moveTables/moveOrder";
-import { encodeCornerOrientation } from "./coordinates/cornerOrientation";
-import { encodeEdgeOrientation } from "./coordinates/edgeOrientaition";
-import { encodeUDSlice } from "./coordinates/udSlice";
+import { applyMoves } from "../../cube/moves/applyMove.js";
+import { getPhase1Heuristic } from "./heuristic.js";
+import { moveOrder } from "./moveTables/moveOrder.js";
+import { encodeCornerOrientation } from "./coordinates/cornerOrientation.js";
+import { encodeEdgeOrientation } from "./coordinates/edgeOrientaition.js";
+import { encodeUDSlice } from "./coordinates/udSlice.js";
 
 export function dfs(initialCube, g, threshold, newPath) {
   let co = encodeCornerOrientation(initialCube.co);

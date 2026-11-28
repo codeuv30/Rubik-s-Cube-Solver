@@ -1,11 +1,11 @@
-import { encodeCornerPermutation } from "../../phase1/coordinates/cornerPermutation";
-import { encodeEdgePermutation } from "../../phase1/coordinates/edgePermutation";
-import { encodeSlicePermutation } from "../../phase1/coordinates/slicePermutation";
+import { encodeCornerPermutation } from "../../phase1/coordinates/cornerPermutation.js";
+import { encodeEdgePermutation } from "../../phase1/coordinates/edgePermutation.js";
+import { encodeSlicePermutation } from "../../phase1/coordinates/slicePermutation.js";
 import {
   cpMoveTable,
   epMoveTable,
   spMoveTable,
-} from "../../phase1/moveTables/moveTables";
+} from "../../phase1/moveTables/moveTables.js";
 
 export function decodeCpSpCoordinate(encoded) {
   let cp = Math.floor(encoded / 24);

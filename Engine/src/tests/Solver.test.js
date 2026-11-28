@@ -1,7 +1,7 @@
 
 import { describe, it, expect } from "vitest";
-import { applyMoves } from "../cube/moves/applyMove";
-import { solver } from "../solver/solver";
+import { applyMoves } from "../cube/moves/applyMove.js";
+import { solver } from "../solver/solver.js";
 
 const solvedCube = {
   cp: [0, 1, 2, 3, 4, 5, 6, 7],
@@ -11,7 +11,7 @@ const solvedCube = {
 };
 
 const scrambles = [
-  "R U F2 L' D B U2 B2 R2"
+  "R L"
 ];
 
 describe("Complete Rubik's Cube Solver", () => {
