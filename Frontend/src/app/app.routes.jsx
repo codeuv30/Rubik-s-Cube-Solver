@@ -9,6 +9,7 @@ const routes = createBrowserRouter([
     },
     {
         path: "cube",
+        element: <
         children: [
             {
                 path: "solver",
