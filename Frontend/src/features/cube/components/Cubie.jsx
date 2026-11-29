@@ -28,7 +28,7 @@ const Cubie = ({ x, y, z, colors, onRef }) => {
           receiveShadow
         >
           <meshStandardMaterial
-            color="#151820"
+            color="#2B2C29"
             roughness={0.35}
             metalness={0.05}
           />

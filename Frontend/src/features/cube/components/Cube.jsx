@@ -13,6 +13,7 @@ function move({
   cubiesRef,
   cubeGroupRef,
   animationRef,
+  duration
 }) {
   // Select the 9 cubies belonging to the requested layer
   const selectedCubies = cubiesRef.current.filter((cubie) => {
@@ -46,18 +47,24 @@ function move({
     axis,
     targetAngle,
     elapsed: 0,
-    duration: 0.4,
+    duration,
   };
 }
 
-const Cube = () => {
+const Cube = ({
+  rotateCubeToLeft,
+  rotateCubeToRight,
+  cubeRotationAnimationRef,
+  cubeUpDownRotationAnimationRef,
+  cubeRotationResetAnimationRef,
+  moveQueueRef
+}) => {
   const coordinates = [-1, 0, 1];
 
   const cubiesRef = useRef([]);
   const cubeGroupRef = useRef(null);
 
   const animationRef = useRef(null);
-  const moveQueueRef = useRef([]);
 
   // Process move queue and animate the current move
   useFrame((state, delta) => {
@@ -122,6 +129,78 @@ const Cube = () => {
     }
   });
 
+  useFrame((state, delta) => {
+    const animation = cubeRotationAnimationRef.current;
+    if (!animation) return;
+
+    if (animation.startAngle === undefined)
+      animation.startAngle = cubeGroupRef.current.rotation.y;
+
+    animation.elapsed += delta;
+
+    const progress = Math.min(animation.elapsed / animation.duration, 1);
+    const easedProgress = progress * progress * (3 - 2 * progress);
+
+    cubeGroupRef.current.rotation.y =
+      animation.startAngle + easedProgress * animation.angle;
+
+    if (progress === 1) {
+      cubeRotationAnimationRef.current = null;
+    }
+  });
+
+  useFrame((state, delta) => {
+    const animation = cubeUpDownRotationAnimationRef.current;
+    if (!animation) return;
+
+    if (!animation.startAngle)
+      animation.startAngle = cubeGroupRef.current.rotation.z;
+
+    animation.elapsed += delta;
+
+    const progress = Math.min(animation.elapsed / animation.duration, 1);
+    const easedProgress = progress * progress * (3 - 2 * progress);
+
+    cubeGroupRef.current.rotation.z =
+      animation.startAngle + animation.angle * easedProgress;
+
+    if (progress === 1) {
+      cubeUpDownRotationAnimationRef.current = null;
+    }
+  });
+
+  useFrame((state, delta) => {
+    const animation = cubeRotationResetAnimationRef.current;
+    if (!animation) return;
+
+    if (!animation.startRotation) {
+      animation.startRotation = {
+        x: cubeGroupRef.current.rotation.x,
+        y: cubeGroupRef.current.rotation.y,
+        z: cubeGroupRef.current.rotation.z,
+      };
+    }
+
+    animation.elapsed += delta;
+
+    const progress = Math.min(animation.elapsed / animation.duration, 1);
+
+    const easedProgress = progress * progress * (3 - 2 * progress);
+
+    // Gradually move all rotations towards zero
+    cubeGroupRef.current.rotation.set(
+      animation.startRotation.x * (1 - easedProgress),
+      animation.startRotation.y * (1 - easedProgress),
+      animation.startRotation.z * (1 - easedProgress),
+    );
+
+    if (progress >= 1) {
+      cubeGroupRef.current.rotation.set(0, 0, 0);
+
+      cubeRotationResetAnimationRef.current = null;
+    }
+  });
+
   // Generate all 26 visible cubies
   const cubies = [];
   let cubieIndex = 0;
@@ -130,14 +209,14 @@ const Cube = () => {
     for (const y of coordinates) {
       for (const z of coordinates) {
         const colors = {
-          right: x === 1 ? "#FF8500" : "black",
-          left: x === -1 ? "#FF3045" : "black",
+          right: x === 1 ? "#D67D38" : "black",
+          left: x === -1 ? "#B24338" : "black",
 
-          top: y === 1 ? "#FFD900" : "black",
-          bottom: y === -1 ? "#FFFFFF" : "black",
+          top: y === 1 ? "#E5B94C" : "black",
+          bottom: y === -1 ? "#F9F8F4" : "black",
 
-          front: z === 1 ? "#00D66B" : "black",
-          back: z === -1 ? "#1677FF" : "black",
+          front: z === 1 ? "#2E6E51" : "black",
+          back: z === -1 ? "#315E8B" : "black",
         };
 
         const index = cubieIndex++;

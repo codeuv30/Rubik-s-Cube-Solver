@@ -1,9 +1,9 @@
-
-import React, { useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import Cube from "../components/Cube";
-import { ArrowUpDown, RotateCcw, RotateCw } from "lucide-react";
+import { ArrowUpDown, Focus, RotateCcw, RotateCw } from "lucide-react";
+import * as THREE from "three";
 
 const FACE_COLORS = {
   U: "#FFFFFF",
@@ -22,9 +22,7 @@ const FaceNet = ({ face, color }) => (
         className="h-[19px] w-[19px] rounded-[3px] border border-black/20 shadow-sm flex items-center justify-center text-[8px] font-bold"
         style={{ backgroundColor: color }}
       >
-        {i === 4 && (
-          <span className="text-black/60">{face}</span>
-        )}
+        {i === 4 && <span className="text-black/60">{face}</span>}
       </div>
     ))}
   </div>
@@ -33,9 +31,7 @@ const FaceNet = ({ face, color }) => (
 const PanelHeading = ({ title, subtitle, right }) => (
   <div className="flex items-start justify-between border-b border-[#E8E4DC] pb-4">
     <div>
-      <h2 className="font-semibold text-[17px] text-[#20242B]">
-        {title}
-      </h2>
+      <h2 className="font-semibold text-[17px] text-[#20242B]">{title}</h2>
       <p className="text-sm text-[#777B80] mt-0.5">{subtitle}</p>
     </div>
     {right}
@@ -55,11 +51,136 @@ const SmallButton = ({ children, active = false, onClick }) => (
   </button>
 );
 
+function CameraAnimator({ targetPosition, controlsRef }) {
+  const { camera } = useThree();
+
+  const start = useRef(new THREE.Spherical());
+  const end = useRef(new THREE.Spherical());
+  const current = useRef(new THREE.Spherical());
+
+  const progress = useRef(1);
+  const previousDamping = useRef(true);
+
+  useEffect(() => {
+    const target = new THREE.Vector3(...targetPosition);
+
+    if (camera.position.distanceTo(target) < 0.01) return;
+
+    start.current.setFromVector3(camera.position);
+    end.current.setFromVector3(target);
+
+    const angle = end.current.theta - start.current.theta;
+
+    if (angle > Math.PI) end.current.theta -= Math.PI * 2;
+    if (angle < -Math.PI) end.current.theta += Math.PI * 2;
+
+    progress.current = 0;
+
+    const controls = controlsRef.current;
+
+    if (controls) {
+      previousDamping.current = controls.enableDamping;
+      controls.enabled = false;
+      controls.enableDamping = false;
+    }
+  }, [camera, targetPosition, controlsRef]);
+
+  useFrame((_, delta) => {
+    if (progress.current >= 1) return;
+
+    progress.current = Math.min(1, progress.current + delta / 0.6);
+
+    const t = THREE.MathUtils.smoothstep(progress.current, 0, 1);
+
+    current.current.radius = THREE.MathUtils.lerp(
+      start.current.radius,
+      end.current.radius,
+      t,
+    );
+
+    current.current.phi = THREE.MathUtils.lerp(
+      start.current.phi,
+      end.current.phi,
+      t,
+    );
+
+    current.current.theta = THREE.MathUtils.lerp(
+      start.current.theta,
+      end.current.theta,
+      t,
+    );
+
+    camera.position.setFromSpherical(current.current);
+    camera.lookAt(0, 0, 0);
+
+    if (progress.current === 1) {
+      camera.position.setFromSpherical(end.current);
+
+      const controls = controlsRef.current;
+
+      if (controls) {
+        controls.target.set(0, 0, 0);
+        controls.update();
+        controls.enableDamping = previousDamping.current;
+        controls.enabled = true;
+      }
+    }
+  });
+
+  return null;
+}
+
 const CubeSolver = () => {
   const [activeBrush, setActiveBrush] = useState("U");
-  const [activeView, setActiveView] = useState("Iso");
+  const [activeView, setActiveView] = useState("ISO");
   const [activeStep, setActiveStep] = useState(2);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [lastRotate, setLastRotate] = useState(null);
+  const [cameraPosition, setCameraPosition] = useState([5, 4, 6]);
+
+  const cubeRotationAnimationRef = useRef(null);
+  const cubeUpDownRotationAnimationRef = useRef(null);
+  const cubeRotationResetAnimationRef = useRef(null);
+  const cubeLayerRotationAnimationRef = useRef(null);
+  const orbitControlRef = useRef(null);
+  const moveQueueRef = useRef([]);
+  const appliedMovesRef = useRef([]);
+
+  const CAMERA_DISTANCE = Math.hypot(5, 4, 6);
+
+  const cameraViews = {
+    ISO: [5, 4, 6],
+    F: [0, 0, CAMERA_DISTANCE],
+    R: [CAMERA_DISTANCE, 0, 0],
+    U: [0, CAMERA_DISTANCE, 0],
+    B: [0, 0, -CAMERA_DISTANCE],
+    L: [-CAMERA_DISTANCE, 0, 0],
+    D: [0, -CAMERA_DISTANCE, 0],
+  };
+
+  const faceConfig = {
+    U: { axis: "y", match: 1 },
+    D: { axis: "y", match: -1 },
+
+    R: { axis: "x", match: 1 },
+    L: { axis: "x", match: -1 },
+
+    F: { axis: "z", match: 1 },
+    B: { axis: "z", match: -1 },
+  };
+
+  const moveValues = {
+    "": 1,
+    2: 2,
+    "'": 3,
+  };
+
+  const moveSuffixes = {
+    0: "",
+    1: "",
+    2: "2",
+    3: "'",
+  };
 
   const moves = ["L'", "F'", "U", "R2", "B", "D'", "L2", "F", "U'", "R'"];
 
@@ -72,12 +193,147 @@ const CubeSolver = () => {
     ["B", FACE_COLORS.B],
   ];
 
+  function rotateCubeToLeft() {
+    if (cubeRotationAnimationRef.current) return;
+
+    cubeRotationAnimationRef.current = {
+      duration: 0.4,
+      elapsed: 0,
+      angle: -(Math.PI / 2),
+    };
+  }
+
+  function rotateCubeToRight() {
+    if (cubeRotationAnimationRef.current) return;
+
+    cubeRotationAnimationRef.current = {
+      duration: 0.4,
+      elapsed: 0,
+      angle: Math.PI / 2,
+    };
+  }
+
+  function rotateCubeUpDown() {
+    if (lastRotate == "down") setLastRotate("up");
+    else setLastRotate("down");
+
+    cubeUpDownRotationAnimationRef.current = {
+      duration: 0.4,
+      elapsed: 0,
+      angle: lastRotate === "down" ? -(Math.PI / 2) : Math.PI / 2,
+    };
+  }
+
+  function resetCubeView() {
+    orbitControlRef.current.reset();
+
+    cubeRotationResetAnimationRef.current = {
+      duration: 0.4,
+      elapsed: 0,
+    };
+  }
+
+  function changeCameraView(view) {
+    setCameraPosition(cameraViews[view]);
+    setActiveView(view);
+  }
+
+  function performMove(notation, duration) {
+    const parsed = /^([UDRLFB])(['2]?)$/.exec(notation);
+
+    if (!parsed) {
+      console.error(`Invalid move: ${notation}`);
+      return;
+    }
+
+    const [, face, modifier] = parsed;
+
+    const { axis, match } = faceConfig[face];
+
+    const moveConfig = {
+      axis,
+      match,
+      turns: modifier === "2" ? 2 : 1,
+      direction: modifier === "'" ? "counterclockwise" : "clockwise",
+      duration,
+    };
+
+    appliedMovesRef.current.push(notation);
+    moveQueueRef.current.push(moveConfig);
+  }
+
+  function invertNotation(notation) {
+    if (!notation) return;
+
+    let newNotation = notation.charAt(0);
+    if (notation.charAt(1) === "") newNotation += "'";
+
+    return newNotation;
+  }
+
+  function simplifyMoves(moves) {
+    const simplified = [];
+
+    for (const move of moves) {
+      const face = move[0];
+      const suffix = move.slice(1);
+
+      const currentValue = moveValues[suffix];
+
+      const lastMove = simplified[simplified.length - 1];
+
+      if (lastMove && lastMove[0] === face) {
+        const lastSuffix = lastMove.slice(1);
+        const lastValue = moveValues[lastSuffix];
+
+        const newValue = (lastValue + currentValue) % 4;
+
+        simplified.pop();
+
+        if (newValue !== 0) {
+          simplified.push(face + moveSuffixes[newValue]);
+        }
+      } else {
+        simplified.push(move);
+      }
+    }
+
+    return simplified;
+  }
+
+  function reverseAndInverseMultipleNotations(notations) {
+    let simplified = simplifyMoves(notations);
+
+    let j = simplified.length - 1;
+    for (let i = 0; i < Math.floor(simplified.length / 2); i++) {
+      [simplified[i], simplified[j]] = [simplified[j], simplified[i]];
+      j--;
+    }
+
+    for (let i = 0; i < simplified.length; i++) {
+      simplified[i] = invertNotation(simplified[i]);
+    }
+
+    return simplified;
+  }
+
+  function resetCubeState() {
+    const appliedMoves = appliedMovesRef.current;
+    if (!appliedMoves) return;
+
+    let reverseInverseNotation =
+      reverseAndInverseMultipleNotations(appliedMoves);
+
+    reverseInverseNotation.map((move) => {
+      performMove(move, 0.4);
+    });
+  }
+
   const percentage = Math.round(((activeStep + 1) / moves.length) * 100);
 
   return (
     <div className="h-full w-full overflow-y-auto bg-[#F6F5F1] p-4 md:p-6">
       <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(270px,0.85fr)_minmax(430px,1.5fr)_minmax(340px,1.2fr)]">
-
         {/* LEFT: CUBE STATE */}
         <section className="rounded-xl border border-[#E5E1D9] bg-white p-5 shadow-sm">
           <PanelHeading
@@ -166,9 +422,7 @@ const CubeSolver = () => {
                     className="h-3.5 w-3.5 rounded-[3px] border border-black/20"
                     style={{ backgroundColor: color }}
                   />
-                  <span className="text-[11px] text-[#42464B]">
-                    {face}:9
-                  </span>
+                  <span className="text-[11px] text-[#42464B]">{face}:9</span>
                 </div>
               ))}
             </div>
@@ -194,10 +448,10 @@ const CubeSolver = () => {
             </div>
 
             <div className="flex items-center gap-1 rounded-lg border border-[#E6E1D9] p-1">
-              {["Iso", "F", "R", "U", "B"].map((view) => (
+              {["ISO", "F", "R", "U", "B"].map((view) => (
                 <button
                   key={view}
-                  onClick={() => setActiveView(view)}
+                  onClick={() => changeCameraView(view)}
                   className={`rounded-md px-3 py-2 text-xs ${
                     activeView === view
                       ? "bg-[#E9F2EE] font-semibold text-[#376F60]"
@@ -214,21 +468,17 @@ const CubeSolver = () => {
           <div className="relative mt-5 h-[390px] overflow-hidden rounded-xl border border-[#E7E3DC] bg-[#FBFAF7] sm:h-[430px]">
             <Canvas
               shadows
-              camera={{ position: [5, 4, 6], fov: 38 }}
+              camera={{ position: cameraPosition, fov: 38 }}
               style={{ width: "100%", height: "100%" }}
             >
+              <CameraAnimator
+                targetPosition={cameraPosition}
+                controlsRef={orbitControlRef}
+              />
               <ambientLight intensity={0.7} />
+              <directionalLight position={[5, 8, 5]} intensity={2} castShadow />
 
-              <directionalLight
-                position={[5, 8, 5]}
-                intensity={2}
-                castShadow
-              />
-
-              <directionalLight
-                position={[-5, 3, -5]}
-                intensity={0.7}
-              />
+              <directionalLight position={[-5, 3, -5]} intensity={0.7} />
 
               <OrbitControls
                 enableDamping
@@ -236,14 +486,25 @@ const CubeSolver = () => {
                 dampingFactor={0.05}
                 minDistance={2}
                 maxDistance={10}
+                ref={orbitControlRef}
               />
 
-              <Cube />
+              <Cube
+                cubeRotationAnimationRef={cubeRotationAnimationRef}
+                cubeUpDownRotationAnimationRef={cubeUpDownRotationAnimationRef}
+                cubeRotationResetAnimationRef={cubeRotationResetAnimationRef}
+                moveQueueRef={moveQueueRef}
+              />
             </Canvas>
 
             {/* Face view controls - visual placeholders */}
             <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
-              {[<RotateCcw />, <ArrowUpDown />, <RotateCw />].map((icon, index) => (
+              {[
+                <RotateCcw onClick={rotateCubeToLeft} />,
+                <ArrowUpDown onClick={rotateCubeUpDown} />,
+                <RotateCw onClick={rotateCubeToRight} />,
+                <Focus onClick={resetCubeView} />,
+              ].map((icon, index) => (
                 <button
                   key={index}
                   className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E0D7] bg-white text-lg shadow-sm hover:bg-gray-50"
@@ -258,7 +519,7 @@ const CubeSolver = () => {
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E3DC] pb-5">
             <div className="flex gap-2">
               <SmallButton>⤨ &nbsp; Scramble</SmallButton>
-              <SmallButton>Reset</SmallButton>
+              <SmallButton onClick={resetCubeState}>Reset</SmallButton>
             </div>
 
             <button className="rounded-lg bg-[#376F60] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2B5D50]">
@@ -276,9 +537,23 @@ const CubeSolver = () => {
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {["U", "U'", "R", "R'", "F", "F'", "D", "D'", "L", "L'", "B", "B'"].map((move) => (
+              {[
+                "U",
+                "U'",
+                "R",
+                "R'",
+                "F",
+                "F'",
+                "D",
+                "D'",
+                "L",
+                "L'",
+                "B",
+                "B'",
+              ].map((move) => (
                 <button
                   key={move}
+                  onClick={(e) => performMove(move, 0.6)}
                   className="rounded-md border border-[#E5E0D7] bg-[#FBFAF7] px-2.5 py-2 font-mono text-xs hover:bg-[#EDF3EF]"
                 >
                   {move}
@@ -355,8 +630,8 @@ const CubeSolver = () => {
                 </p>
 
                 <p className="mt-2 text-sm leading-relaxed text-[#8B5B30]">
-                  Rotate the {moves[activeStep][0]} (
-                  {moves[activeStep][0]}) face 90° to align the layer pieces.
+                  Rotate the {moves[activeStep][0]} ({moves[activeStep][0]})
+                  face 90° to align the layer pieces.
                 </p>
               </div>
             </div>
