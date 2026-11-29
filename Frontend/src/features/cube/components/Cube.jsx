@@ -4,6 +4,37 @@ import * as THREE from "three";
 
 import Cubie, { BODY_SIZE } from "./Cubie";
 
+const FACELET_OFFSETS = {
+  U: 0,
+  L: 9,
+  F: 18,
+  R: 27,
+  D: 36,
+  B: 45,
+};
+
+const FACELET_INDEX = {
+  U: (x, y, z) => (z + 1) * 3 + (x + 1), // -1, 1, 1    -    6
+
+  L: (x, y, z) => (1 - y) * 3 + (z + 1),
+
+  F: (x, y, z) => (1 - y) * 3 + (x + 1),
+
+  R: (x, y, z) => (1 - y) * 3 + (1 - z),
+
+  D: (x, y, z) => (1 - z) * 3 + (x + 1),
+
+  B: (x, y, z) => (1 - y) * 3 + (1 - x),
+};
+
+function getStickerColor(facelets, faceColors, face, x, y, z) {
+  const index = FACELET_OFFSETS[face] + FACELET_INDEX[face](x, y, z);
+
+  const colorId = facelets[index] ?? face;
+
+  return faceColors[colorId];
+}
+
 // Creates and prepares a face rotation
 function move({
   axis,
@@ -13,7 +44,7 @@ function move({
   cubiesRef,
   cubeGroupRef,
   animationRef,
-  duration
+  duration,
 }) {
   // Select the 9 cubies belonging to the requested layer
   const selectedCubies = cubiesRef.current.filter((cubie) => {
@@ -52,12 +83,14 @@ function move({
 }
 
 const Cube = ({
+  facelets,
+  faceColors,
   rotateCubeToLeft,
   rotateCubeToRight,
   cubeRotationAnimationRef,
   cubeUpDownRotationAnimationRef,
   cubeRotationResetAnimationRef,
-  moveQueueRef
+  moveQueueRef,
 }) => {
   const coordinates = [-1, 0, 1];
 
@@ -209,14 +242,35 @@ const Cube = ({
     for (const y of coordinates) {
       for (const z of coordinates) {
         const colors = {
-          right: x === 1 ? "#D67D38" : "black",
-          left: x === -1 ? "#B24338" : "black",
+          right:
+            x === 1
+              ? getStickerColor(facelets, faceColors, "R", x, y, z)
+              : "black",
 
-          top: y === 1 ? "#E5B94C" : "black",
-          bottom: y === -1 ? "#F9F8F4" : "black",
+          left:
+            x === -1
+              ? getStickerColor(facelets, faceColors, "L", x, y, z)
+              : "black",
 
-          front: z === 1 ? "#2E6E51" : "black",
-          back: z === -1 ? "#315E8B" : "black",
+          top:
+            y === 1
+              ? getStickerColor(facelets, faceColors, "U", x, y, z)
+              : "black",
+
+          bottom:
+            y === -1
+              ? getStickerColor(facelets, faceColors, "D", x, y, z)
+              : "black",
+
+          front:
+            z === 1
+              ? getStickerColor(facelets, faceColors, "F", x, y, z)
+              : "black",
+
+          back:
+            z === -1
+              ? getStickerColor(facelets, faceColors, "B", x, y, z)
+              : "black",
         };
 
         const index = cubieIndex++;

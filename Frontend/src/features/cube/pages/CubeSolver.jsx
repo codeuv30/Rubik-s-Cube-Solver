@@ -14,19 +14,48 @@ const FACE_COLORS = {
   B: "#326B9B",
 };
 
-const FaceNet = ({ face, color }) => (
-  <div className="grid grid-cols-3 gap-[2px]">
-    {Array.from({ length: 9 }, (_, i) => (
-      <div
-        key={i}
-        className="h-[19px] w-[19px] rounded-[3px] border border-black/20 shadow-sm flex items-center justify-center text-[8px] font-bold"
-        style={{ backgroundColor: color }}
-      >
-        {i === 4 && <span className="text-black/60">{face}</span>}
-      </div>
-    ))}
-  </div>
-);
+const FaceNet = ({
+  face,
+  faceIndex,
+  refChild,
+  activeBrush,
+  facelets,
+  setFacelets,
+}) => {
+  return (
+    <div className="grid grid-cols-3 gap-[2px]">
+      {Array.from({ length: 9 }, (_, i) => {
+        const stickerIndex = faceIndex * 9 + i;
+
+        const stickerColor = facelets[stickerIndex] ?? face;
+
+        return (
+          <div
+            ref={(div) => (refChild[i] = div)}
+            key={i}
+            onClick={() => {
+              if (i === 4) return;
+
+              setFacelets((prev) =>
+                prev.map((value, index) =>
+                  index === stickerIndex ? activeBrush : value,
+                ),
+              );
+            }}
+            className={`h-[19px] w-[19px] rounded-[3px] border border-black/20 shadow-sm flex items-center justify-center text-[8px] font-bold ${
+              i === 4 ? "cursor-not-allowed" : "cursor-pointer"
+            }`}
+            style={{
+              backgroundColor: FACE_COLORS[stickerColor],
+            }}
+          >
+            {i === 4 && <span className="text-black/60">{face}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
 
 const PanelHeading = ({ title, subtitle, right }) => (
   <div className="flex items-start justify-between border-b border-[#E8E4DC] pb-4">
@@ -137,6 +166,7 @@ const CubeSolver = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [lastRotate, setLastRotate] = useState(null);
   const [cameraPosition, setCameraPosition] = useState([5, 4, 6]);
+  const [facelets, setFacelets] = useState(Array(54).fill(null));
 
   const cubeRotationAnimationRef = useRef(null);
   const cubeUpDownRotationAnimationRef = useRef(null);
@@ -145,6 +175,9 @@ const CubeSolver = () => {
   const orbitControlRef = useRef(null);
   const moveQueueRef = useRef([]);
   const appliedMovesRef = useRef([]);
+  const unfoldedNetRef = useRef(
+    Array.from({ length: 6 }, () => Array(9).fill(null)),
+  );
 
   const CAMERA_DISTANCE = Math.hypot(5, 4, 6);
 
@@ -183,6 +216,39 @@ const CubeSolver = () => {
   };
 
   const moves = ["L'", "F'", "U", "R2", "B", "D'", "L2", "F", "U'", "R'"];
+
+  const faces = ["U", "L", "F", "R", "D", "B"];
+
+  const COLOR_COUNTS = facelets.reduce(
+    (counts, color, index) => {
+      const defaultFace = faces[Math.floor(index / 9)];
+
+      let effectiveColor = color ?? defaultFace;
+
+      counts[effectiveColor]++;
+
+      return counts;
+    },
+    {
+      U: 0,
+      R: 0,
+      F: 0,
+      D: 0,
+      L: 0,
+      B: 0,
+    },
+  );
+
+  const isBalanced = Object.values(COLOR_COUNTS).every((count) => count === 9);
+
+  const UNFOLDED_NET_FACE_POSITIONS = {
+    U: "col-start-2 row-start-1",
+    L: "col-start-1 row-start-2",
+    F: "col-start-2 row-start-2",
+    R: "col-start-3 row-start-2",
+    B: "col-start-4 row-start-2",
+    D: "col-start-2 row-start-3",
+  };
 
   const brushColors = [
     ["U", FACE_COLORS.U],
@@ -327,7 +393,13 @@ const CubeSolver = () => {
     reverseInverseNotation.map((move) => {
       performMove(move, 0.4);
     });
+
+    setFacelets((prev) => prev.map((face, index) => null));
   }
+
+  useEffect(() => {
+    console.log(facelets);
+  }, [facelets]);
 
   const percentage = Math.round(((activeStep + 1) / moves.length) * 100);
 
@@ -340,8 +412,14 @@ const CubeSolver = () => {
             title="Cube State"
             subtitle="Paint stickers on the 2D net"
             right={
-              <span className="rounded-lg border border-[#D5E8DE] bg-[#EDF6F0] px-3 py-1.5 text-xs font-medium text-[#34755C]">
-                ✓ Valid
+              <span
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                  isBalanced
+                    ? "border-[#D5E8DE] bg-[#EDF6F0] text-[#34755C]"
+                    : "border-[#F0D2D0] bg-[#FCEDEC] text-[#B83E38]"
+                }`}
+              >
+                {isBalanced ? "✓ Valid" : "✕ Invalid"}
               </span>
             }
           />
@@ -379,29 +457,20 @@ const CubeSolver = () => {
 
             <div className="rounded-lg border border-[#E7E3DC] bg-[#FBFAF7] p-3">
               <div className="mx-auto grid w-fit grid-cols-4 gap-2">
-                <div className="col-start-2 row-start-1">
-                  <FaceNet face="U" color={FACE_COLORS.U} />
-                </div>
-
-                <div className="col-start-1 row-start-2">
-                  <FaceNet face="L" color={FACE_COLORS.L} />
-                </div>
-
-                <div className="col-start-2 row-start-2">
-                  <FaceNet face="F" color={FACE_COLORS.F} />
-                </div>
-
-                <div className="col-start-3 row-start-2">
-                  <FaceNet face="R" color={FACE_COLORS.R} />
-                </div>
-
-                <div className="col-start-4 row-start-2">
-                  <FaceNet face="B" color={FACE_COLORS.B} />
-                </div>
-
-                <div className="col-start-2 row-start-3">
-                  <FaceNet face="D" color={FACE_COLORS.D} />
-                </div>
+                {faces.map((face, i) => {
+                  return (
+                    <div className={UNFOLDED_NET_FACE_POSITIONS[face]}>
+                      <FaceNet
+                        face={face}
+                        faceIndex={i}
+                        activeBrush={activeBrush}
+                        refChild={unfoldedNetRef.current[i]}
+                        facelets={facelets}
+                        setFacelets={setFacelets}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -422,16 +491,29 @@ const CubeSolver = () => {
                     className="h-3.5 w-3.5 rounded-[3px] border border-black/20"
                     style={{ backgroundColor: color }}
                   />
-                  <span className="text-[11px] text-[#42464B]">{face}:9</span>
+                  <span className="text-[11px] text-[#42464B]">
+                    {face}:{COLOR_COUNTS[face]}
+                  </span>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Validation message */}
-          <div className="mt-4 flex gap-2 rounded-lg border border-[#D7E9DC] bg-[#EAF4ED] p-3 text-sm text-[#34755C]">
-            <span>✓</span>
-            <p>All 54 stickers balanced (9 per face). Ready to solve.</p>
+          <div
+            className={`mt-4 flex gap-2 rounded-lg border p-3 text-sm ${
+              isBalanced
+                ? "border-[#D7E9DC] bg-[#EAF4ED] text-[#34755C]"
+                : "border-[#F0D2D0] bg-[#FCEDEC] text-[#B83E38]"
+            }`}
+          >
+            <span className="font-bold">{isBalanced ? "✓" : "✕"}</span>
+
+            <p>
+              {isBalanced
+                ? "All 54 stickers are balanced (9 of each colour). Ready to solve!"
+                : "Invalid sticker distribution! Each colour must appear exactly 9 times. Please fix the sticker counts."}
+            </p>
           </div>
         </section>
 
@@ -490,6 +572,8 @@ const CubeSolver = () => {
               />
 
               <Cube
+                facelets={facelets}
+                faceColors={FACE_COLORS}
                 cubeRotationAnimationRef={cubeRotationAnimationRef}
                 cubeUpDownRotationAnimationRef={cubeUpDownRotationAnimationRef}
                 cubeRotationResetAnimationRef={cubeRotationResetAnimationRef}
@@ -522,7 +606,14 @@ const CubeSolver = () => {
               <SmallButton onClick={resetCubeState}>Reset</SmallButton>
             </div>
 
-            <button className="rounded-lg bg-[#376F60] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2B5D50]">
+            <button
+              disabled={!isBalanced}
+              className={`rounded-lg px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors ${
+                isBalanced
+                  ? "bg-[#376F60] hover:bg-[#2B5D50] cursor-pointer"
+                  : "bg-gray-400 cursor-not-allowed opacity-60"
+              }`}
+            >
               ✦ &nbsp; Solve Cube
             </button>
           </div>
