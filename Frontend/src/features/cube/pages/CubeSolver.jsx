@@ -397,9 +397,34 @@ const CubeSolver = () => {
     setFacelets((prev) => prev.map((face, index) => null));
   }
 
-  useEffect(() => {
-    console.log(facelets);
-  }, [facelets]);
+  function generateFacesObject() {
+    const facesKeys = ["face1", "face2", "face3", "face4", "face5", "face6"];
+    const facesValue = {
+      F: "green",
+      R: "orange",
+      B: "blue",
+      L: "red",
+      U: "yellow",
+      D: "white",
+    };
+    const facesObject = new Object();
+
+    for (let i = 0; i < 6; i++) {
+      facesObject[facesKeys[i]] = new Array(6);
+    }
+
+    facelets.forEach((face, index) => {
+      const faceIndex = Math.floor(index / 9);
+      let key = facesKeys[faceIndex];
+      let effectiveColor =
+        facesValue[facelets[index]] ?? Object.values(facesValue)[faceIndex];
+
+      //console.log(faceIndex, key, effectiveColor);
+
+      facesObject[key].push(effectiveColor);
+    });
+    return facesObject;
+  }
 
   const percentage = Math.round(((activeStep + 1) / moves.length) * 100);
 
