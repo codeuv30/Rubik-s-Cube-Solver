@@ -1,9 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import Cube from "../components/Cube";
-import { ArrowUpDown, Focus, RotateCcw, RotateCw } from "lucide-react";
+import {
+  ArrowUpDown,
+  Focus,
+  Loader2,
+  RotateCcw,
+  RotateCw,
+} from "lucide-react";
 import * as THREE from "three";
+import useCube from "../hooks/useCube";
+import { useDispatch } from "react-redux";
+import { setCubeState } from "../state/cube.slice";
+import { applyFaceletMove, backendMoveToFrontend, createSolvedFacelets, faceletsToBackendFaces } from "../utils/faceLetMoves";
 
 const FACE_COLORS = {
   U: "#FFFFFF",
@@ -21,6 +31,9 @@ const FaceNet = ({
   activeBrush,
   facelets,
   setFacelets,
+  stickerSourceMapRef,
+  logicalFaceletsRef,
+  setLogicalFacelets,
 }) => {
   return (
     <div className="grid grid-cols-3 gap-[2px]">
@@ -36,11 +49,14 @@ const FaceNet = ({
             onClick={() => {
               if (i === 4) return;
 
+              const baseStickerIndex = stickerSourceMapRef.current[stickerIndex];
               setFacelets((prev) =>
-                prev.map((value, index) =>
-                  index === stickerIndex ? activeBrush : value,
-                ),
+                prev.map((value, index) => index === baseStickerIndex ? activeBrush : value),
               );
+              logicalFaceletsRef.current = logicalFaceletsRef.current.map(
+                (value, index) => index === stickerIndex ? activeBrush : value,
+              );
+              setLogicalFacelets(logicalFaceletsRef.current);
             }}
             className={`h-[19px] w-[19px] rounded-[3px] border border-black/20 shadow-sm flex items-center justify-center text-[8px] font-bold ${
               i === 4 ? "cursor-not-allowed" : "cursor-pointer"
@@ -67,10 +83,11 @@ const PanelHeading = ({ title, subtitle, right }) => (
   </div>
 );
 
-const SmallButton = ({ children, active = false, onClick }) => (
+const SmallButton = ({ children, active = false, onClick, disabled }) => (
   <button
     onClick={onClick}
-    className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+    disabled={disabled}
+    className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
       active
         ? "border-[#376F60] bg-[#E9F2EE] text-[#376F60]"
         : "border-[#E5E0D7] bg-white text-[#30343A] hover:bg-[#F7F6F2]"
@@ -160,18 +177,32 @@ function CameraAnimator({ targetPosition, controlsRef }) {
 }
 
 const CubeSolver = () => {
+  const { handleGenerateScramble, handleSolveCube } = useCube();
+  const dispatch = useDispatch();
+
   const [activeBrush, setActiveBrush] = useState("U");
   const [activeView, setActiveView] = useState("ISO");
-  const [activeStep, setActiveStep] = useState(2);
+  const [activeStep, setActiveStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [lastRotate, setLastRotate] = useState(null);
+  const [isSolving, setIsSolving] = useState(false);
+  const [speed, setSpeed] = useState(1);
   const [cameraPosition, setCameraPosition] = useState([5, 4, 6]);
+  // facelets is the base sticker layout consumed by the 3D meshes.
   const [facelets, setFacelets] = useState(Array(54).fill(null));
+  // The logical state follows every move immediately, independently of animation timing.
+  const [logicalFacelets, setLogicalFacelets] = useState(createSolvedFacelets);
+  const logicalFaceletsRef = useRef(createSolvedFacelets());
+  // Maps each current logical sticker slot back to the original mesh sticker slot.
+  const stickerSourceMapRef = useRef(Array.from({ length: 54 }, (_, index) => index));
+  const [scrambleLength, setScrambleLength] = useState(0);
+  const [scramble, setScramble] = useState(null);
+
+  // Solution sequence coming back from the solver (played as a timeline)
+  const [solutionMoves, setSolutionMoves] = useState([]);
 
   const cubeRotationAnimationRef = useRef(null);
   const cubeUpDownRotationAnimationRef = useRef(null);
   const cubeRotationResetAnimationRef = useRef(null);
-  const cubeLayerRotationAnimationRef = useRef(null);
   const orbitControlRef = useRef(null);
   const moveQueueRef = useRef([]);
   const appliedMovesRef = useRef([]);
@@ -179,7 +210,17 @@ const CubeSolver = () => {
     Array.from({ length: 6 }, () => Array(9).fill(null)),
   );
 
+  // Timeline / playback bookkeeping
+  const timelineTimersRef = useRef([]);
+  const playIntervalRef = useRef(null);
+  const appliedSolutionCountRef = useRef(0);
+  const lastVerticalDirectionRef = useRef(1);
+
   const CAMERA_DISTANCE = Math.hypot(5, 4, 6);
+
+  // Duration of a single layer turn in the 3D scene (scaled by speed)
+  const MOVE_DURATION = 0.5 / speed;
+  const STEP_INTERVAL = (MOVE_DURATION + 0.15) * 1000;
 
   const cameraViews = {
     ISO: [5, 4, 6],
@@ -215,11 +256,9 @@ const CubeSolver = () => {
     3: "'",
   };
 
-  const moves = ["L'", "F'", "U", "R2", "B", "D'", "L2", "F", "U'", "R'"];
-
   const faces = ["U", "L", "F", "R", "D", "B"];
 
-  const COLOR_COUNTS = facelets.reduce(
+  const COLOR_COUNTS = logicalFacelets.reduce(
     (counts, color, index) => {
       const defaultFace = faces[Math.floor(index / 9)];
 
@@ -259,6 +298,158 @@ const CubeSolver = () => {
     ["B", FACE_COLORS.B],
   ];
 
+  const speedOptions = [0.5, 1, 2];
+
+  /* ------------------------------------------------------------------ */
+  /* Timeline helpers                                                    */
+  /* ------------------------------------------------------------------ */
+
+  function clearTimeline() {
+    timelineTimersRef.current.forEach((timer) => clearTimeout(timer));
+    timelineTimersRef.current = [];
+
+    if (playIntervalRef.current) {
+      clearInterval(playIntervalRef.current);
+      playIntervalRef.current = null;
+    }
+
+    setIsPlaying(false);
+  }
+
+  // Stop playback + rewind any partially applied solution moves physically
+  function resetSolutionPlayback() {
+    clearTimeline();
+
+    while (appliedSolutionCountRef.current > 0) {
+      const moveToUndo =
+        solutionMoves[appliedSolutionCountRef.current - 1];
+
+      performMove(invertNotation(moveToUndo), 0.2);
+      appliedSolutionCountRef.current--;
+    }
+
+    setSolutionMoves([]);
+    setActiveStep(0);
+  }
+
+  function normalizeSolve(solve) {
+    if (!solve) return [];
+    if (Array.isArray(solve)) return solve.map(backendMoveToFrontend);
+    if (typeof solve === "string")
+      return solve.trim().split(/\s+/).filter(Boolean).map(backendMoveToFrontend);
+    if (Array.isArray(solve.moves)) return solve.moves.map(backendMoveToFrontend);
+    if (Array.isArray(solve.solution)) return solve.solution.map(backendMoveToFrontend);
+    return [];
+  }
+
+  // Physically move the cube so that exactly `target` solution moves are applied
+  function stepTo(target, duration = MOVE_DURATION) {
+    if (solutionMoves.length === 0) return;
+
+    const clampedTarget = Math.max(0, Math.min(solutionMoves.length, target));
+
+    // Apply missing forward moves
+    while (appliedSolutionCountRef.current < clampedTarget) {
+      performMove(solutionMoves[appliedSolutionCountRef.current], duration);
+      appliedSolutionCountRef.current++;
+    }
+
+    // Undo moves that go beyond the target
+    while (appliedSolutionCountRef.current > clampedTarget) {
+      const moveToUndo =
+        solutionMoves[appliedSolutionCountRef.current - 1];
+
+      performMove(invertNotation(moveToUndo), duration);
+      appliedSolutionCountRef.current--;
+    }
+
+    setActiveStep(clampedTarget);
+  }
+
+  // Play the whole solution move-by-move as a timeline
+  function playSolution(movesArray) {
+    clearTimeline();
+
+    // Rewind any leftover moves from a previous solution
+    while (appliedSolutionCountRef.current > 0) {
+      const moveToUndo =
+        solutionMoves[appliedSolutionCountRef.current - 1];
+
+      performMove(invertNotation(moveToUndo), 0.2);
+      appliedSolutionCountRef.current--;
+    }
+
+    setSolutionMoves(movesArray);
+    setActiveStep(0);
+    setIsPlaying(true);
+
+    movesArray.forEach((move, i) => {
+      const timer = setTimeout(
+        () => {
+          performMove(move, MOVE_DURATION);
+          appliedSolutionCountRef.current = i + 1;
+          setActiveStep(i);
+
+          if (i === movesArray.length - 1) {
+            setIsPlaying(false);
+          }
+        },
+        i * STEP_INTERVAL,
+      );
+
+      timelineTimersRef.current.push(timer);
+    });
+  }
+
+  function startPlayback() {
+    if (solutionMoves.length === 0 || playIntervalRef.current) return;
+
+    // If we are at the end, restart from the beginning
+    if (appliedSolutionCountRef.current >= solutionMoves.length) {
+      stepTo(0);
+    }
+
+    setIsPlaying(true);
+
+    const applyNext = () => {
+      const nextIndex = appliedSolutionCountRef.current;
+
+      if (nextIndex >= solutionMoves.length) {
+        stopPlayback();
+        return;
+      }
+
+      performMove(solutionMoves[nextIndex], MOVE_DURATION);
+      appliedSolutionCountRef.current = nextIndex + 1;
+      setActiveStep(nextIndex);
+    };
+
+    // Fire the first move immediately, then keep a steady rhythm
+    applyNext();
+    playIntervalRef.current = setInterval(applyNext, STEP_INTERVAL);
+  }
+
+  function stopPlayback() {
+    if (playIntervalRef.current) {
+      clearInterval(playIntervalRef.current);
+      playIntervalRef.current = null;
+    }
+
+    setIsPlaying(false);
+  }
+
+  // Clean up any pending timers on unmount
+  useEffect(() => {
+    return () => {
+      timelineTimersRef.current.forEach((timer) => clearTimeout(timer));
+      if (playIntervalRef.current) clearInterval(playIntervalRef.current);
+    };
+  }, []);
+
+  /* ------------------------------------------------------------------ */
+  /* Cube interactions                                                   */
+  /* ------------------------------------------------------------------ */
+
   function rotateCubeToLeft() {
     if (cubeRotationAnimationRef.current) return;
 
@@ -280,13 +471,12 @@ const CubeSolver = () => {
   }
 
   function rotateCubeUpDown() {
-    if (lastRotate == "down") setLastRotate("up");
-    else setLastRotate("down");
+    lastVerticalDirectionRef.current *= -1;
 
     cubeUpDownRotationAnimationRef.current = {
       duration: 0.4,
       elapsed: 0,
-      angle: lastRotate === "down" ? -(Math.PI / 2) : Math.PI / 2,
+      angle: lastVerticalDirectionRef.current * (Math.PI / 2),
     };
   }
 
@@ -324,17 +514,25 @@ const CubeSolver = () => {
       duration,
     };
 
+    // Update the authoritative facelet model synchronously; animation remains queued as before.
+    logicalFaceletsRef.current = applyFaceletMove(logicalFaceletsRef.current, moveConfig);
+    stickerSourceMapRef.current = applyFaceletMove(stickerSourceMapRef.current, moveConfig);
+    setLogicalFacelets(logicalFaceletsRef.current);
+
     appliedMovesRef.current.push(notation);
     moveQueueRef.current.push(moveConfig);
   }
 
   function invertNotation(notation) {
-    if (!notation) return;
+    if (!notation) return notation;
 
-    let newNotation = notation.charAt(0);
-    if (notation.charAt(1) === "") newNotation += "'";
+    const face = notation.charAt(0);
+    const suffix = notation.slice(1);
 
-    return newNotation;
+    if (suffix === "2") return notation; // 180° turn is its own inverse
+    if (suffix === "'") return face;
+
+    return face + "'";
   }
 
   function simplifyMoves(moves) {
@@ -384,49 +582,110 @@ const CubeSolver = () => {
   }
 
   function resetCubeState() {
-    const appliedMoves = appliedMovesRef.current;
-    if (!appliedMoves) return;
+    resetSolutionPlayback();
 
-    let reverseInverseNotation =
-      reverseAndInverseMultipleNotations(appliedMoves);
+    const appliedMoves = [...appliedMovesRef.current];
+    const reverseInverseNotation = reverseAndInverseMultipleNotations(appliedMoves);
 
-    reverseInverseNotation.map((move) => {
-      performMove(move, 0.4);
-    });
+    reverseInverseNotation.forEach((move) => performMove(move, 0.4));
 
-    setFacelets((prev) => prev.map((face, index) => null));
+    // The inverse moves were queued and applied to the model; do not replay them on a second reset.
+    appliedMovesRef.current = [];
+
+    setFacelets((prev) => prev.map(() => null));
+    // The inverse sequence has brought the model to solved; normalize against drift.
+    logicalFaceletsRef.current = createSolvedFacelets();
+    stickerSourceMapRef.current = Array.from({ length: 54 }, (_, index) => index);
+    setLogicalFacelets(logicalFaceletsRef.current);
   }
 
   function generateFacesObject() {
-    const facesKeys = ["face1", "face2", "face3", "face4", "face5", "face6"];
-    const facesValue = {
-      F: "green",
-      R: "orange",
-      B: "blue",
-      L: "red",
-      U: "yellow",
-      D: "white",
-    };
-    const facesObject = new Object();
-
-    for (let i = 0; i < 6; i++) {
-      facesObject[facesKeys[i]] = new Array(6);
-    }
-
-    facelets.forEach((face, index) => {
-      const faceIndex = Math.floor(index / 9);
-      let key = facesKeys[faceIndex];
-      let effectiveColor =
-        facesValue[facelets[index]] ?? Object.values(facesValue)[faceIndex];
-
-      //console.log(faceIndex, key, effectiveColor);
-
-      facesObject[key].push(effectiveColor);
-    });
-    return facesObject;
+    // Backend expects F, R, B, L, U, D and uses the opposite U/D + L/R center convention; the adapter handles both.
+    return faceletsToBackendFaces(logicalFaceletsRef.current);
   }
 
-  const percentage = Math.round(((activeStep + 1) / moves.length) * 100);
+  async function solveCube() {
+    if (!isBalanced || isSolving) return;
+
+    setIsSolving(true);
+
+    const cubeState = generateFacesObject();
+    dispatch(setCubeState(cubeState));
+
+    try {
+      const solve = await handleSolveCube({ cubeState });
+      const movesArray = normalizeSolve(solve);
+
+      if (movesArray.length === 0) {
+        setIsSolving(false);
+        return;
+      }
+
+      playSolution(movesArray);
+    } catch (error) {
+      console.error("Failed to solve cube:", error);
+    } finally {
+      setIsSolving(false);
+    }
+  }
+
+  async function generateScramble() {
+    resetSolutionPlayback();
+
+    const scramble = await handleGenerateScramble({ length: scrambleLength });
+    setScramble(scramble);
+    const scrambleArray = scramble.split(" ");
+
+    for (let i = 0; i < scrambleArray.length; i++) {
+      performMove(scrambleArray[i], 0.4);
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Derived UI values                                                   */
+  /* ------------------------------------------------------------------ */
+
+  const totalSteps = solutionMoves.length;
+  const percentage =
+    totalSteps > 0 ? Math.round(((activeStep + 1) / totalSteps) * 100) : 0;
+
+  const currentMove = solutionMoves[activeStep];
+  const currentMoveSuffix = currentMove ? currentMove.slice(1) : "";
+  const currentMoveDescription =
+    currentMoveSuffix === "2"
+      ? "180° (half turn)"
+      : currentMoveSuffix === "'"
+        ? "90° counterclockwise"
+        : "90° clockwise";
+
+  const isSolved =
+    totalSteps > 0 &&
+    activeStep === totalSteps - 1 &&
+    appliedSolutionCountRef.current === totalSteps &&
+    !isPlaying;
+
+  const viewControlButtons = [
+    {
+      icon: <RotateCcw size={16} />,
+      onClick: rotateCubeToLeft,
+      label: "Rotate cube left",
+    },
+    {
+      icon: <ArrowUpDown size={16} />,
+      onClick: rotateCubeUpDown,
+      label: "Rotate cube up / down",
+    },
+    {
+      icon: <RotateCw size={16} />,
+      onClick: rotateCubeToRight,
+      label: "Rotate cube right",
+    },
+    {
+      icon: <Focus size={16} />,
+      onClick: resetCubeView,
+      label: "Reset camera view",
+    },
+  ];
 
   return (
     <div className="h-full w-full overflow-y-auto bg-[#F6F5F1] p-4 md:p-6">
@@ -484,14 +743,17 @@ const CubeSolver = () => {
               <div className="mx-auto grid w-fit grid-cols-4 gap-2">
                 {faces.map((face, i) => {
                   return (
-                    <div className={UNFOLDED_NET_FACE_POSITIONS[face]}>
+                    <div key={face} className={UNFOLDED_NET_FACE_POSITIONS[face]}>
                       <FaceNet
                         face={face}
                         faceIndex={i}
                         activeBrush={activeBrush}
                         refChild={unfoldedNetRef.current[i]}
-                        facelets={facelets}
+                        facelets={logicalFacelets}
                         setFacelets={setFacelets}
+                        stickerSourceMapRef={stickerSourceMapRef}
+                        logicalFaceletsRef={logicalFaceletsRef}
+                        setLogicalFacelets={setLogicalFacelets}
                       />
                     </div>
                   );
@@ -606,17 +868,15 @@ const CubeSolver = () => {
               />
             </Canvas>
 
-            {/* Face view controls - visual placeholders */}
+            {/* View controls */}
             <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
-              {[
-                <RotateCcw onClick={rotateCubeToLeft} />,
-                <ArrowUpDown onClick={rotateCubeUpDown} />,
-                <RotateCw onClick={rotateCubeToRight} />,
-                <Focus onClick={resetCubeView} />,
-              ].map((icon, index) => (
+              {viewControlButtons.map(({ icon, onClick, label }) => (
                 <button
-                  key={index}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E0D7] bg-white text-lg shadow-sm hover:bg-gray-50"
+                  key={label}
+                  onClick={onClick}
+                  aria-label={label}
+                  title={label}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E0D7] bg-white text-[#30343A] shadow-sm transition-colors hover:bg-[#F7F6F2]"
                 >
                   {icon}
                 </button>
@@ -626,20 +886,52 @@ const CubeSolver = () => {
 
           {/* Main actions */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E3DC] pb-5">
-            <div className="flex gap-2">
-              <SmallButton>⤨ &nbsp; Scramble</SmallButton>
-              <SmallButton onClick={resetCubeState}>Reset</SmallButton>
+            <div className="flex items-center gap-2">
+              <SmallButton onClick={generateScramble} disabled={isSolving}>
+                ⤨ &nbsp; Scramble
+              </SmallButton>
+
+              {/* Scramble length input */}
+              <div className="flex items-center gap-2 rounded-lg border border-[#E5E0D7] bg-white px-3 py-2">
+                <label
+                  htmlFor="scramble-length"
+                  className="text-sm text-[#62666B]"
+                >
+                  Length
+                </label>
+                <input
+                  id="scramble-length"
+                  type="number"
+                  min={1}
+                  max={40}
+                  value={scrambleLength}
+                  onChange={(e) => setScrambleLength(e.target.value)}
+                  className="w-14 rounded-md border border-[#E7E3DC] bg-[#FBFAF7] px-2 py-1 text-center font-mono text-sm text-[#30343A] outline-none transition-colors focus:border-[#376F60] focus:bg-white focus:ring-2 focus:ring-[#376F60]/20"
+                />
+              </div>
+
+              <SmallButton onClick={resetCubeState} disabled={isSolving}>
+                Reset
+              </SmallButton>
             </div>
 
             <button
-              disabled={!isBalanced}
-              className={`rounded-lg px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors ${
-                isBalanced
-                  ? "bg-[#376F60] hover:bg-[#2B5D50] cursor-pointer"
-                  : "bg-gray-400 cursor-not-allowed opacity-60"
+              disabled={!isBalanced || isSolving}
+              onClick={solveCube}
+              className={`flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors ${
+                isBalanced && !isSolving
+                  ? "bg-[#34755C] hover:bg-[#2C634E] focus:outline-none focus:ring-2 focus:ring-[#34755C]/30"
+                  : "cursor-not-allowed bg-[#C9CBC6]"
               }`}
             >
-              ✦ &nbsp; Solve Cube
+              {isSolving ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Solving…
+                </>
+              ) : (
+                <>✦ &nbsp; Solve Cube</>
+              )}
             </button>
           </div>
 
@@ -648,7 +940,7 @@ const CubeSolver = () => {
             <div className="mb-3 flex flex-wrap justify-between gap-2">
               <p className="text-sm text-[#62666B]">Quick Notation Input</p>
               <p className="font-mono text-xs text-[#777B80]">
-                Scramble: R U F' L2 D B'
+                {scramble && `Scramble: ${scramble}`}
               </p>
             </div>
 
@@ -669,8 +961,8 @@ const CubeSolver = () => {
               ].map((move) => (
                 <button
                   key={move}
-                  onClick={(e) => performMove(move, 0.6)}
-                  className="rounded-md border border-[#E5E0D7] bg-[#FBFAF7] px-2.5 py-2 font-mono text-xs hover:bg-[#EDF3EF]"
+                  onClick={() => performMove(move, 0.6)}
+                  className="rounded-md border border-[#E5E0D7] bg-[#FBFAF7] px-2.5 py-2 font-mono text-xs transition-colors hover:bg-[#EDF3EF]"
                 >
                   {move}
                 </button>
@@ -686,101 +978,147 @@ const CubeSolver = () => {
             subtitle="Two-Phase Solver · Step-by-step"
             right={
               <span className="rounded-md border border-[#E7E3DC] bg-[#F1EFE9] px-3 py-1.5 font-mono text-xs text-[#555A60]">
-                {moves.length} HTM
+                {totalSteps} HTM
               </span>
             }
           />
 
-          {/* Progress */}
-          <div className="mt-5">
-            <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="font-medium text-[#30343A]">
-                Step {activeStep + 1} of {moves.length}
-              </span>
-              <span className="font-mono text-xs text-[#777B80]">
-                {percentage}%
-              </span>
+          {totalSteps === 0 ? (
+            <div className="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed border-[#E0DCD4] bg-[#FBFAF7] p-8 text-center">
+              <span className="text-2xl text-[#B9B4AA]">◷</span>
+              <p className="text-sm text-[#777B80]">
+                No solution yet. Paint a valid cube state and hit{" "}
+                <span className="font-semibold text-[#376F60]">
+                  ✦ Solve Cube
+                </span>{" "}
+                — the solver moves will appear here and play on the 3D cube.
+              </p>
             </div>
+          ) : (
+            <>
+              {/* Progress */}
+              <div className="mt-5">
+                <div className="mb-2 flex items-center justify-between text-sm">
+                  <span className="font-medium text-[#30343A]">
+                    Step {Math.min(activeStep + 1, totalSteps)} of {totalSteps}
+                  </span>
+                  <span className="font-mono text-xs text-[#777B80]">
+                    {percentage}%
+                  </span>
+                </div>
 
-            <div className="h-2 overflow-hidden rounded-full bg-[#EEECE6]">
-              <div
-                className="h-full rounded-full bg-[#376F60] transition-all"
-                style={{ width: `${percentage}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Move sequence */}
-          <div className="mt-5">
-            <p className="mb-3 text-sm text-[#62666B]">
-              Move Sequence (Click any step to jump)
-            </p>
-
-            <div className="flex flex-wrap gap-2 rounded-lg border border-[#E5E0D7] bg-[#FBFAF7] p-3">
-              {moves.map((move, index) => (
-                <button
-                  key={index}
-                  onClick={() => setActiveStep(index)}
-                  className={`min-w-[47px] rounded-lg border px-3 py-3 text-sm font-medium transition-colors ${
-                    index === activeStep
-                      ? "border-[#376F60] bg-[#376F60] text-white ring-2 ring-[#376F60]/20"
-                      : index < activeStep
-                        ? "border-[#E0EAE3] bg-[#EDF5EF] text-[#4D7D65]"
-                        : "border-[#E6E1D9] bg-white text-[#30343A] hover:bg-gray-50"
-                  }`}
-                >
-                  {index < activeStep && "✓ "}
-                  {move}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Current move description */}
-          <div className="mt-5 rounded-lg border border-[#E9DED0] bg-[#F9F0E6] p-4">
-            <div className="flex items-start gap-3">
-              <span className="text-xl text-[#A66A25]">◷</span>
-              <div>
-                <p className="font-mono text-sm font-semibold text-[#9A5C1D]">
-                  Move {activeStep + 1}: {moves[activeStep]}
-                </p>
-
-                <p className="mt-2 text-sm leading-relaxed text-[#8B5B30]">
-                  Rotate the {moves[activeStep][0]} ({moves[activeStep][0]})
-                  face 90° to align the layer pieces.
-                </p>
+                <div className="h-2 overflow-hidden rounded-full bg-[#EEECE6]">
+                  <div
+                    className="h-full rounded-full bg-[#376F60] transition-all duration-300"
+                    style={{ width: `${percentage}%` }}
+                  />
+                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Playback controls */}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E3DC] pt-4">
-            <div className="flex items-center gap-2">
-              <SmallButton onClick={() => setActiveStep(0)}>|◀</SmallButton>
-              <SmallButton
-                onClick={() => setActiveStep(Math.max(0, activeStep - 1))}
-              >
-                ‹
-              </SmallButton>
+              {/* Move sequence */}
+              <div className="mt-5">
+                <p className="mb-3 text-sm text-[#62666B]">
+                  Move Sequence (Click any step to jump)
+                </p>
 
-              <button
-                onClick={() => setIsPlaying(!isPlaying)}
-                className="rounded-lg bg-[#376F60] px-4 py-2 text-sm font-semibold text-white"
-              >
-                {isPlaying ? "Ⅱ Pause" : "▶ Play"}
-              </button>
+                <div className="flex max-h-[220px] flex-wrap gap-2 overflow-y-auto rounded-lg border border-[#E5E0D7] bg-[#FBFAF7] p-3">
+                  {solutionMoves.map((move, index) => (
+                    <button
+                      key={index}
+                      onClick={() => stepTo(index + 1)}
+                      className={`min-w-[47px] rounded-lg border px-3 py-3 text-sm font-medium transition-colors ${
+                        index === activeStep && appliedSolutionCountRef.current > 0
+                          ? "border-[#376F60] bg-[#376F60] text-white ring-2 ring-[#376F60]/20"
+                          : index < activeStep
+                            ? "border-[#E0EAE3] bg-[#EDF5EF] text-[#4D7D65]"
+                            : "border-[#E6E1D9] bg-white text-[#30343A] hover:bg-gray-50"
+                      }`}
+                    >
+                      {index < activeStep && "✓ "}
+                      {move}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-              <SmallButton
-                onClick={() =>
-                  setActiveStep(Math.min(moves.length - 1, activeStep + 1))
-                }
-              >
-                ›
-              </SmallButton>
-            </div>
+              {/* Current move description */}
+              {currentMove && (
+                <div className="mt-5 rounded-lg border border-[#E9DED0] bg-[#F9F0E6] p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="text-xl text-[#A66A25]">◷</span>
+                    <div>
+                      <p className="font-mono text-sm font-semibold text-[#9A5C1D]">
+                        Move {activeStep + 1}: {currentMove}
+                      </p>
 
-            <SmallButton>1.0x</SmallButton>
-          </div>
+                      <p className="mt-2 text-sm leading-relaxed text-[#8B5B30]">
+                        Rotate the {currentMove[0]} face {currentMoveDescription}{" "}
+                        to align the layer pieces.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Solved banner */}
+              {isSolved && (
+                <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#D5E8DE] bg-[#EDF6F0] px-4 py-3 text-sm font-medium text-[#34755C]">
+                  <span className="text-base">✓</span>
+                  Cube solved! All {totalSteps} moves have been applied.
+                </div>
+              )}
+
+              {/* Playback controls */}
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E3DC] pt-4">
+                <div className="flex items-center gap-2">
+                  <SmallButton
+                    onClick={() => stepTo(0)}
+                    disabled={activeStep === 0 && appliedSolutionCountRef.current === 0}
+                  >
+                    |◀
+                  </SmallButton>
+                  <SmallButton
+                    onClick={() => stepTo(activeStep - 1)}
+                    disabled={activeStep === 0}
+                  >
+                    ‹
+                  </SmallButton>
+
+                  <button
+                    onClick={() =>
+                      isPlaying ? stopPlayback() : startPlayback()
+                    }
+                    className="rounded-lg bg-[#376F60] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2E5D4F]"
+                  >
+                    {isPlaying ? "Ⅱ Pause" : "▶ Play"}
+                  </button>
+
+                  <SmallButton
+                    onClick={() => stepTo(activeStep + 1)}
+                    disabled={activeStep >= totalSteps - 1}
+                  >
+                    ›
+                  </SmallButton>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  {speedOptions.map((option) => (
+                    <button
+                      key={option}
+                      onClick={() => setSpeed(option)}
+                      className={`rounded-md px-2.5 py-1.5 font-mono text-xs transition-colors ${
+                        speed === option
+                          ? "bg-[#E9F2EE] font-semibold text-[#376F60]"
+                          : "text-[#62666B] hover:bg-gray-50"
+                      }`}
+                    >
+                      {option}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </section>
       </div>
     </div>
